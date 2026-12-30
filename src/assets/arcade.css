@@ -1,0 +1,41 @@
+@font-face { font-family: 'Press Start 2P'; font-weight: 400; font-display: swap; src: url('./fonts/press-start-2p-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-weight: 500; font-display: swap; src: url('./fonts/chakra-petch-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-weight: 600; font-display: swap; src: url('./fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-weight: 700; font-display: swap; src: url('./fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
+
+:root {
+  --arc-bg: #06051a;
+  --arc-void: #0a0920;
+  --arc-panel: #151238;
+  --arc-bloc: #19153f;
+  --arc-line: #6965ab;
+  --arc-line-dim: #4a4688;
+  --arc-muted: #38346e;
+  --arc-key: #2b2860;
+  --arc-text: #f6f4ff;
+  --arc-label: #b9b4e8;
+  --arc-cyan: #7ff4ff;
+  --arc-amber: #ffb627;
+  --arc-amber-dark: #8f4a0a;
+  --arc-yellow: #ffd23f;
+  --arc-gold: #ffc94d;
+  --arc-pink: #e82f62;
+  --arc-life: #ff5c86;
+  --arc-ok: #62f59a;
+  --arc-error: #ff6b7d;
+  --arc-pixel: 'Press Start 2P', monospace;
+  --arc-body: 'Chakra Petch', system-ui, sans-serif;
+}
+
+.arc-btn {
+  min-height: 48px;
+  padding: 0 22px;
+  cursor: pointer;
+  color: var(--arc-void);
+  background: var(--arc-amber);
+  border: 3px solid #fff0b8;
+  box-shadow: 0 6px 0 var(--arc-amber-dark);
+  font: 13px var(--arc-pixel);
+}
+.arc-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--arc-amber-dark); }
+.arc-btn:focus-visible { outline: 3px solid var(--arc-cyan); outline-offset: 3px; }
