@@ -1,7 +1,8 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { WORLD_HEIGHT } from '../game/layout'
-import { createGameState, REVEAL_INTERVAL, stepGame } from '../game/physics'
+import { createGameState, REVEAL_INTERVAL, setResumeBoundary, stepGame } from '../game/physics'
 import { renderGame } from '../game/render'
+import { loadArtwork } from '../game/artwork'
 import type { Control, GameState, GameStatus } from '../game/types'
 
 const WORLD_WIDTH = 520
@@ -11,13 +12,19 @@ export function useGame(canvas: Ref<HTMLCanvasElement | null>, blockCount: Reado
   let state: GameState | null = null, ctx: CanvasRenderingContext2D | null = null
   let pxw = 0, pxh = 0, scale = 1, observer: ResizeObserver | undefined, remove: (() => void) | undefined
   function draw() { if (!ctx || !state || !pxw || !pxh) return; ctx.setTransform(pxw / state.width, 0, 0, pxh / WORLD_HEIGHT, 0, 0); renderGame(ctx, state, scale) }
+  let resumeCssHeight = 0
+  function applyResumeBoundary() {
+    const height = canvas.value?.clientHeight
+    if (state && height) setResumeBoundary(state, resumeCssHeight / height * WORLD_HEIGHT)
+  }
+  function setResumeHeight(cssHeight: number) { resumeCssHeight = cssHeight; applyResumeBoundary(); draw() }
   function resize() {
     const el = canvas.value; if (!el || !ctx) return
     const box = el.getBoundingClientRect(); if (box.width <= 0 || box.height <= 0) return
     const dpr = Math.min(window.devicePixelRatio || 1, 2); pxw = Math.round(box.width * dpr); pxh = Math.round(box.height * dpr)
     scale = box.height / WORLD_HEIGHT
     if (el.width !== pxw) el.width = pxw; if (el.height !== pxh) el.height = pxh
-    if (state) { const oldWidth = state.width; state.width = box.width / box.height * WORLD_HEIGHT; state.playerX = state.playerX / oldWidth * state.width; for (const e of state.enemies) e.x = e.x / oldWidth * state.width; for (const q of state.shots) q.x = q.x / oldWidth * state.width; for (const b of state.bursts) b.x = b.x / oldWidth * state.width }
+    if (state) { const oldWidth = state.width; state.width = box.width / box.height * WORLD_HEIGHT; state.playerX = state.playerX / oldWidth * state.width; for (const e of state.enemies) e.x = e.x / oldWidth * state.width; for (const q of state.shots) q.x = q.x / oldWidth * state.width; for (const b of state.bursts) b.x = b.x / oldWidth * state.width; for (const x of state.explosions) x.x = x.x / oldWidth * state.width; applyResumeBoundary() }
     draw()
   }
   function clearControls() { state?.keys.clear(); state?.virtual.clear() }
@@ -55,12 +62,12 @@ export function useGame(canvas: Ref<HTMLCanvasElement | null>, blockCount: Reado
     remove = () => { el.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', visibility) }
     observer = new ResizeObserver(resize); observer.observe(el)
   }
-  onMounted(initialize)
+  onMounted(() => { initialize(); void loadArtwork().then(draw) })
   watch(blockCount, () => {
     if (status.value !== 'idle') return
     syncTotal()
     draw()
   })
   onBeforeUnmount(() => { stop(); observer?.disconnect(); remove?.(); clearControls() })
-  return { status, lives, maxLives, revealed, remainingSeconds, start, pause, restart, setControl, clearControls }
+  return { status, lives, maxLives, revealed, remainingSeconds, start, pause, restart, setControl, clearControls, setResumeHeight }
 }

@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGame } from '../composables/useGame'
-import { playableTop } from '../game/layout'
 import { getResumeBlocks } from '../services/resume'
 import { getProfile } from '../services/portfolio'
 import type { Profile } from '../types/portfolio'
 import type { ResumeBlock } from '../types/resume'
+import arrowUp from '../assets/ui/seta-cima.svg'
+import arrowLeft from '../assets/ui/seta-esquerda.svg'
+import arrowDown from '../assets/ui/seta-baixo.svg'
+import arrowRight from '../assets/ui/seta-direita.svg'
 
 const controls = [
-  { control: 'left', label: 'Mover para a esquerda', text: '←' },
-  { control: 'right', label: 'Mover para a direita', text: '→' },
-  { control: 'up', label: 'Mover para cima', text: '↑' },
-  { control: 'down', label: 'Mover para baixo', text: '↓' },
+  { control: 'up', label: 'Mover para cima', icon: arrowUp },
+  { control: 'left', label: 'Mover para a esquerda', icon: arrowLeft },
+  { control: 'down', label: 'Mover para baixo', icon: arrowDown },
+  { control: 'right', label: 'Mover para a direita', icon: arrowRight },
 ] as const
 const notices = ['ACHIEVEMENT UNLOCKED', 'MODULE DEPLOYED', 'EXPERIENCE LOADED']
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -24,13 +27,26 @@ const notice = ref('')
 let noticeIndex = 0
 const pointerControls = new Map<number, typeof controls[number]['control'] | 'fire'>()
 const total = computed(() => blocks.value.length)
-const { status, lives, maxLives, revealed, remainingSeconds, start, pause, restart, setControl, clearControls } = useGame(canvas, total)
+const { status, lives, maxLives, revealed, remainingSeconds, start, pause, restart, setControl, clearControls, setResumeHeight } = useGame(canvas, total)
 let noticeTimer = 0
 const completeMode = computed(() => status.value === 'complete')
-const occupiedShare = computed(() => `${playableTop(revealed.value, total.value) * 100}%`)
-const progress = computed(() => total.value ? Math.round(revealed.value / total.value * 100) : 0)
+const hazardStripeHeight = 8
+const resumeHeight = ref(0)
+let resumeObserver: ResizeObserver | undefined
+function scrollToNewestBlock() {
+  const layer = resumeLayer.value
+  if (!layer || completeMode.value) return
+  layer.scrollTop = layer.querySelector<HTMLElement>('.resume-block:last-child')?.offsetTop ?? 0
+}
 
 onMounted(async () => {
+  resumeObserver = new ResizeObserver(() => {
+    const layerHeight = resumeLayer.value?.offsetHeight ?? 0
+    resumeHeight.value = layerHeight ? layerHeight + hazardStripeHeight : 0
+    setResumeHeight(resumeHeight.value)
+    scrollToNewestBlock()
+  })
+  if (resumeLayer.value) resumeObserver.observe(resumeLayer.value)
   touchCapable.value = navigator.maxTouchPoints > 0
   try {
     const [resume, person] = await Promise.all([getResumeBlocks(), getProfile()])
@@ -40,13 +56,13 @@ onMounted(async () => {
     error.value = true
   }
 })
-onBeforeUnmount(() => window.clearTimeout(noticeTimer))
+onBeforeUnmount(() => { window.clearTimeout(noticeTimer); resumeObserver?.disconnect() })
 watch(status, value => { if (value !== 'playing') releaseAll() })
 watch(revealed, async (value, previous) => {
   if (value <= previous) return
   await nextTick()
-  const newestBlock = resumeLayer.value?.querySelector<HTMLElement>('.resume-block:last-child')
-  if (resumeLayer.value) resumeLayer.value.scrollTop = value >= total.value ? 0 : newestBlock?.offsetTop ?? 0
+  if (value >= total.value && resumeLayer.value) resumeLayer.value.scrollTop = 0
+  else scrollToNewestBlock()
 })
 watch(revealed, (value, previous) => {
   if (value <= previous || value >= total.value) return
@@ -104,23 +120,35 @@ function togglePause() {
       <header class="console-head">
         <div class="identity">
           <span class="identity-mark" aria-hidden="true">GC</span>
-          <div><h1>{{ profile?.name ?? 'Gabriel Couto' }}</h1><small>DESENVOLVEDOR FULL STACK</small></div>
+          <div class="identity-text"><h1>{{ profile?.name ?? 'Gabriel Couto' }}</h1><small>DESENVOLVEDOR FULL STACK</small></div>
+          <div v-if="!completeMode && status !== 'idle'" class="flight-actions">
+            <button v-if="status === 'playing'" type="button" aria-label="Pausar" title="Pausar" @click="togglePause"><i class="pause-icon" aria-hidden="true"></i></button>
+            <button v-else-if="status === 'paused'" type="button" aria-label="Continuar" title="Continuar" @click="focusAndStart"><i class="resume-icon" aria-hidden="true"></i></button>
+            <button type="button" aria-label="Reiniciar" title="Reiniciar" @click="restartFlight"><span aria-hidden="true">↻</span></button>
+          </div>
         </div>
         <div v-if="!completeMode" class="game-hud">
-          <span class="hud-progress"><small>CURRÍCULO</small><b>{{ String(revealed).padStart(2, '0') }}/{{ String(total).padStart(2, '0') }}</b><i><em :style="{ width: `${progress}%` }"></em></i></span>
-          <span class="hud-timer" aria-label="Próximo BLOC">
+          <span class="hud-panel hud-progress">
+            <small>CURRÍCULO</small><b>{{ String(revealed).padStart(2, '0') }}/{{ String(total).padStart(2, '0') }}</b>
+            <span class="segments" aria-hidden="true"><i v-for="segment in total" :key="segment" :class="{ on: segment <= revealed }"></i></span>
+          </span>
+          <span class="hud-panel hud-timer" aria-label="Próximo BLOC">
             <small>PRÓXIMO BLOC</small><b>{{ remainingSeconds }}<span aria-hidden="true"> s</span></b>
           </span>
-          <span class="hud-lives"><small>VIDAS</small><b>{{ lives }}<span>/{{ maxLives }}</span></b></span>
+          <span class="hud-panel hud-lives">
+            <small>VIDAS</small><b>{{ lives }}/{{ maxLives }}</b>
+            <span class="segments life" aria-hidden="true"><i v-for="segment in maxLives" :key="segment" :class="{ on: segment <= lives }"></i></span>
+          </span>
         </div>
-        <div v-else class="complete-label"><span aria-hidden="true">✓</span> Currículo completo</div>
+        <div v-else class="complete-label" role="status">{{ notice || 'Currículo completo' }}</div>
       </header>
 
       <div class="stage-frame">
         <div id="resume-stage" class="stage">
           <canvas ref="canvas" :tabindex="completeMode ? -1 : 0" :aria-hidden="completeMode" aria-label="Jogo de nave para revelar o currículo. Setas ou WASD movem, espaço dispara e Escape pausa."></canvas>
+          <div class="resume-area">
           <div v-show="revealed" ref="resumeLayer" class="resume-layer" :class="{ 'resume-layer-complete': completeMode }"
-               :style="{ height: occupiedShare }" tabindex="0" aria-label="Currículo de Gabriel Couto" @keydown.esc="pause">
+               tabindex="0" aria-label="Currículo de Gabriel Couto" @keydown.esc="pause">
             <article v-for="(block, index) in blocks.slice(0, revealed)" :key="block.id" class="resume-block">
               <div class="block-inner">
                 <div class="block-kicker">{{ block.category }}</div>
@@ -142,42 +170,43 @@ function togglePause() {
               </div>
             </article>
           </div>
-          <div v-if="notice" class="stage-notice" role="status"
-               :style="{ top: `calc(${occupiedShare} + 8px)` }">
+          <div v-show="revealed" class="hazard" aria-hidden="true"></div>
+          </div>
+          <div v-if="completeMode" class="replay-area" :style="{ top: `${resumeHeight}px` }">
+            <button class="play-again arc-btn" type="button" @click="restartFlight">VOLTAR A JOGAR</button>
+          </div>
+          <div v-if="notice && !completeMode" class="stage-notice" role="status"
+               :style="{ top: `${resumeHeight + 8}px` }">
             {{ notice }}
           </div>
           <div v-if="error" class="stage-message" role="alert">
             <span class="danger">Currículo indisponível</span>
             <p>Recarregue a página para tentar novamente.</p>
           </div>
-          <div v-else-if="status === 'idle'" class="stage-message">
-            <span class="flight-title">Rota de Carreira</span>
+          <div v-else-if="status === 'idle'" class="stage-message start-screen">
+            <span class="flight-title">ROTA DE<br>CARREIRA</span>
             <p>Passe 10 segundos sem acertar um inimigo para revelar um BLOC.</p>
-            <button type="button" :disabled="!total" @click="focusAndStart">INICIAR VOO <b aria-hidden="true">↗</b></button>
+            <button class="arc-btn" type="button" :disabled="!total" @click="focusAndStart">INICIAR VOO</button>
           </div>
-          <div v-else-if="status === 'paused'" class="stage-message" :style="{ top: occupiedShare }">
+          <div v-else-if="status === 'paused'" class="stage-message" :style="{ top: `${resumeHeight}px` }">
             <span>Voo pausado</span>
-            <button type="button" @click="focusAndStart">CONTINUAR <b aria-hidden="true">↗</b></button>
+            <button class="arc-btn" type="button" @click="focusAndStart">CONTINUAR</button>
           </div>
-          <div v-else-if="status === 'gameover'" class="stage-message" :style="{ top: occupiedShare }">
+          <div v-else-if="status === 'gameover'" class="stage-message" :style="{ top: `${resumeHeight}px` }">
             <span class="danger">Fim de voo</span>
-            <button type="button" @click="restartFlight">JOGAR DE NOVO <b aria-hidden="true">↻</b></button>
+            <button class="arc-btn" type="button" @click="restartFlight">JOGAR DE NOVO</button>
           </div>
         </div>
       </div>
 
-      <footer class="console-foot">
-        <div class="control-hint"><span class="hint-glyph">⌘</span><span>SETAS / WASD <i>MOVER</i></span><span class="hint-divider"></span><span>ESPAÇO <i>DISPARAR</i></span><span class="hint-divider"></span><span>ESC <i>PAUSA</i></span></div>
+      <footer class="console-foot" :class="{ off: completeMode }">
+        <div class="control-hint"><span>SETAS / WASD <i>MOVER</i></span><span>ESPAÇO <i>DISPARAR</i></span><span>ESC <i>PAUSA</i></span></div>
         <div class="touch-pad" aria-label="Controles de movimento por toque" @contextmenu.prevent>
-          <button v-for="item in controls" :key="item.control" type="button" :aria-label="item.label" :disabled="status !== 'playing'"
-                  @pointerdown.prevent="begin(item.control, $event)" @pointerup="end" @pointercancel="end" @lostpointercapture="end">{{ item.text }}</button>
+          <div class="direction-pad">
+            <button v-for="item in controls" :key="item.control" type="button" :class="`key-${item.control}`" :aria-label="item.label" :disabled="status !== 'playing'"
+                    @pointerdown.prevent="begin(item.control, $event)" @pointerup="end" @pointercancel="end" @lostpointercapture="end"><img :src="item.icon" alt="" draggable="false"></button>
+          </div>
           <button class="fire-control" type="button" aria-label="Disparar" :disabled="status !== 'playing'" @pointerdown.prevent="begin('fire', $event)" @pointerup="end" @pointercancel="end" @lostpointercapture="end">DISPARAR</button>
-        </div>
-        <div class="foot-actions">
-          <button v-if="status === 'playing'" type="button" @click="togglePause">PAUSAR</button>
-          <button v-else-if="status === 'paused'" type="button" @click="focusAndStart">CONTINUAR</button>
-          <button v-if="completeMode" class="play-again" type="button" @click="restartFlight">VOLTAR A JOGAR <span aria-hidden="true">↻</span></button>
-          <button v-else-if="status !== 'idle'" type="button" @click="restartFlight">REINICIAR</button>
         </div>
       </footer>
     </section>
